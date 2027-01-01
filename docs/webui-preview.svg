@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 430" width="900" height="430" role="img" aria-label="Smart Boot Recovery WebGUI Preview">
+  <defs>
+    <linearGradient id="wbg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#11151d"/>
+      <stop offset="100%" stop-color="#171c26"/>
+    </linearGradient>
+    <linearGradient id="wacc" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#ff8c2f"/>
+      <stop offset="50%" stop-color="#f15a2c"/>
+      <stop offset="100%" stop-color="#e22828"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Window frame -->
+  <rect x="0" y="0" width="900" height="430" rx="12" fill="url(#wbg)" stroke="#2a3242" stroke-width="1.5"/>
+  <rect x="0" y="0" width="900" height="4" rx="2" fill="url(#wacc)"/>
+
+  <!-- Top bar -->
+  <rect x="1" y="4" width="898" height="40" fill="#141821"/>
+  <line x1="0" y1="44" x2="900" y2="44" stroke="#262e3d" stroke-width="1"/>
+  <circle cx="24" cy="24" r="5" fill="#e22828"/>
+  <circle cx="42" cy="24" r="5" fill="#ff8c2f"/>
+  <circle cx="60" cy="24" r="5" fill="#4caf50"/>
+  <text x="84" y="29" font-family="DejaVu Sans, Segoe UI, Arial, sans-serif" font-size="14" font-weight="700" fill="#e2e8f0">
+    Settings  ›  Utilities  ›  <tspan fill="#f15a2c">Smart Boot Recovery</tspan>
+  </text>
+
+  <!-- Status stat cards (4 across) -->
+  <g transform="translate(24, 62)">
+    <rect x="0" y="0" width="202" height="64" rx="6" fill="#1c222e" stroke="#2a3242"/>
+    <rect x="0" y="0" width="4" height="64" rx="2" fill="#f15a2c"/>
+    <text x="16" y="23" font-family="DejaVu Sans, Arial, sans-serif" font-size="10" font-weight="700" fill="#94a3b8">RUNNING UNRAID OS</text>
+    <text x="16" y="48" font-family="DejaVu Sans, Arial, sans-serif" font-size="18" font-weight="700" fill="#f4f6fa">7.4.1</text>
+
+    <rect x="216" y="0" width="202" height="64" rx="6" fill="#1c222e" stroke="#2a3242"/>
+    <rect x="216" y="0" width="4" height="64" rx="2" fill="#4caf50"/>
+    <text x="232" y="23" font-family="DejaVu Sans, Arial, sans-serif" font-size="10" font-weight="700" fill="#94a3b8">RECOVERY IMAGE</text>
+    <text x="232" y="48" font-family="DejaVu Sans, Arial, sans-serif" font-size="18" font-weight="700" fill="#4caf50">Synced • 1.2 GB</text>
+
+    <rect x="432" y="0" width="202" height="64" rx="6" fill="#1c222e" stroke="#2a3242"/>
+    <rect x="432" y="0" width="4" height="64" rx="2" fill="#ff8c2f"/>
+    <text x="448" y="23" font-family="DejaVu Sans, Arial, sans-serif" font-size="10" font-weight="700" fill="#94a3b8">BOOT CHECKSUM MODE</text>
+    <text x="448" y="48" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#f4f6fa">Multi-Core Parallel</text>
+
+    <rect x="648" y="0" width="204" height="64" rx="6" fill="#1c222e" stroke="#2a3242"/>
+    <rect x="648" y="0" width="4" height="64" rx="2" fill="#f15a2c"/>
+    <text x="664" y="23" font-family="DejaVu Sans, Arial, sans-serif" font-size="10" font-weight="700" fill="#94a3b8">OS ROLLBACK SNAPSHOT</text>
+    <text x="664" y="48" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#ff9b7a">Unraid 7.4.0 Ready</text>
+  </g>
+
+  <!-- Card 1: OS Rollback & Actions -->
+  <g transform="translate(24, 142)">
+    <rect x="0" y="0" width="852" height="122" rx="8" fill="#181d27" stroke="#2a3242"/>
+    <text x="18" y="28" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="700" fill="#f4f6fa">Backup &amp; Restore Manager (Flash • Docker • VMs)</text>
+
+    <!-- Action buttons -->
+    <rect x="18" y="42" width="142" height="30" rx="5" fill="#f15a2c"/>
+    <text x="34" y="61" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" font-weight="700" fill="#ffffff">Backup Flash Drive</text>
+
+    <rect x="170" y="42" width="148" height="30" rx="5" fill="#232a38" stroke="#3b4559"/>
+    <text x="186" y="61" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" font-weight="600" fill="#e2e8f0">Backup Docker Apps</text>
+
+    <rect x="328" y="42" width="132" height="30" rx="5" fill="#232a38" stroke="#3b4559"/>
+    <text x="346" y="61" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" font-weight="600" fill="#e2e8f0">Backup VMs</text>
+
+    <rect x="470" y="42" width="136" height="30" rx="5" fill="#232a38" stroke="#f15a2c"/>
+    <text x="488" y="61" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" font-weight="700" fill="#ff9b7a">Rollback to 7.4.0</text>
+
+    <!-- Sample archive row -->
+    <rect x="18" y="84" width="816" height="26" rx="4" fill="#12161f"/>
+    <rect x="26" y="89" width="46" height="16" rx="8" fill="#2e1d1a" stroke="#f15a2c"/>
+    <text x="34" y="101" font-family="DejaVu Sans, Arial, sans-serif" font-size="10" font-weight="700" fill="#ff9b7a">Flash</text>
+    <text x="86" y="101" font-family="DejaVu Sans Mono, monospace" font-size="11" fill="#cbd5e1">flash-backup-20270101-120000.tar.zst</text>
+    <text x="420" y="101" font-family="DejaVu Sans, Arial, sans-serif" font-size="11" fill="#94a3b8">42.6 MB</text>
+    <text x="510" y="101" font-family="DejaVu Sans, Arial, sans-serif" font-size="11" font-weight="600" fill="#4caf50">✓ SHA-256 Verified</text>
+    <text x="680" y="101" font-family="DejaVu Sans, Arial, sans-serif" font-size="11" font-weight="600" fill="#ff8c2f">[Verify]  [Restore]  [Delete]</text>
+  </g>
+
+  <!-- Card 2: Disaster Recovery Config Upload -->
+  <g transform="translate(24, 280)">
+    <rect x="0" y="0" width="852" height="126" rx="8" fill="#181d27" stroke="#f15a2c" stroke-opacity="0.5"/>
+    <text x="18" y="28" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="700" fill="#f4f6fa">Disaster Recovery — Upload &amp; Restore Config Archive (Fresh Rebuild)</text>
+    <text x="18" y="50" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" fill="#94a3b8">Parsed "tower-flash-backup.zip" (Server: TowerPro) — Select categories to restore:</text>
+
+    <!-- Checkboxes -->
+    <text x="20"  y="76" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" fill="#e2e8f0"><tspan fill="#4caf50">☑</tspan> Disk &amp; Array (super.dat, 2 pools)</text>
+    <text x="290" y="76" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" fill="#e2e8f0"><tspan fill="#4caf50">☑</tspan> Network &amp; Identity</text>
+    <text x="520" y="76" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" fill="#e2e8f0"><tspan fill="#4caf50">☑</tspan> Docker (14 templates)</text>
+
+    <text x="20"  y="102" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" fill="#e2e8f0"><tspan fill="#4caf50">☑</tspan> VM Manager (domain.cfg)</text>
+    <text x="290" y="102" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" fill="#e2e8f0"><tspan fill="#4caf50">☑</tspan> Community Plugins (9)</text>
+    <text x="520" y="102" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" fill="#94a3b8">☐ License *.key (protected)</text>
+  </g>
+</svg>

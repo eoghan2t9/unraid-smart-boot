@@ -10,13 +10,25 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/eoghan2t9/unraid-smart-boot/stargazers">
+    <img src="https://img.shields.io/github/stars/eoghan2t9/unraid-smart-boot?style=flat-square&color=F15A2C&labelColor=141821" alt="GitHub Stars">
+  </a>
+  <a href="https://github.com/eoghan2t9/unraid-smart-boot/commits/main">
+    <img src="https://img.shields.io/github/last-commit/eoghan2t9/unraid-smart-boot?style=flat-square&color=FF8C2F&labelColor=141821" alt="Last Commit">
+  </a>
+  <a href="https://github.com/eoghan2t9/unraid-smart-boot/issues">
+    <img src="https://img.shields.io/github/issues/eoghan2t9/unraid-smart-boot?style=flat-square&color=E22828&labelColor=141821" alt="Open Issues">
+  </a>
+</p>
+
+<p align="center">
   <a href="#-1-click-plugin-installation"><strong>Install</strong></a> •
+  <a href="#-how-self-healing-boot-works"><strong>How It Works</strong></a> •
   <a href="#-features"><strong>Features</strong></a> •
   <a href="#-pre-upgrade-os-rollback"><strong>OS Rollback</strong></a> •
   <a href="#-backup--restore-manager"><strong>Backups</strong></a> •
   <a href="#-fresh-rebuild-config-upload"><strong>Fresh Rebuild</strong></a> •
-  <a href="#-cryptographic-verification"><strong>Verify</strong></a> •
-  <a href="#-changelog"><strong>Changelog</strong></a>
+  <a href="#-cryptographic-verification"><strong>Verify</strong></a>
 </p>
 
 > [!WARNING]
@@ -39,7 +51,35 @@ On any running **Unraid 7.x** server, open **Plugins → Install Plugin**, paste
 https://raw.githubusercontent.com/eoghan2t9/unraid-smart-boot/main/plugin/smart-boot-recovery.plg
 ```
 
-After installation, open **Settings → Utilities → Smart Boot Recovery** to view live status, manage OS rollback snapshots, back up/restore Flash, Docker, and VMs, upload a config archive on a fresh rebuild, toggle boot options, and inspect logs.
+After installation, open **Settings → Utilities → Smart Boot Recovery** to manage your recovery image, OS rollback snapshots, Flash/Docker/VM backups, disaster-recovery config restores, boot options, and logs.
+
+<p align="center">
+  <img src="docs/webui-preview.svg" alt="Smart Boot Recovery WebGUI Control Panel Preview" width="100%">
+</p>
+
+<p align="center"><img src="docs/divider.svg" width="100%" alt=""></p>
+
+## 🧠 How Self-Healing Boot Works
+
+```mermaid
+flowchart TD
+    A["🔌 Power On — Full-Screen Smart Boot Menu"] --> B["⚡ Multi-Core Parallel SHA-256 Audit<br/>bzimage • bzroot • bzfirmware • bzmodules • bzroot-gui"]
+    B --> C{"All 5 Checksums Valid?"}
+    C -- "Yes (Clean Boot)" --> D["✅ Clear Retry Counter & Boot Unraid OS"]
+    C -- "No (Corruption Detected)" --> E{"Local Recovery Image<br/>unraid-recovery.img OK?"}
+    E -- "Yes (Tier 1: Offline)" --> F["🛠️ Extract Only Faulty File(s)<br/>Sync + Drop Cache + Read-Back SHA-256"]
+    E -- "Missing / Corrupt (Tier 2: Online)" --> G["🌐 Bring Up Wired NIC / Wi-Fi<br/>Probe releases.unraid.net (Stable or Beta/RC)"]
+    G --> H["📦 Download ZIP to RAM tmpfs<br/>Verify Full ZIP SHA-256 & Repair /boot/bz*"]
+    F --> I["🔁 Log Repair & Auto-Reboot into Healthy Unraid"]
+    H --> I
+    style A fill:#181d27,stroke:#f15a2c,stroke-width:2px,color:#f4f6fa
+    style B fill:#181d27,stroke:#ff8c2f,stroke-width:2px,color:#f4f6fa
+    style D fill:#14261c,stroke:#4caf50,stroke-width:2px,color:#d4f5dc
+    style F fill:#241818,stroke:#f15a2c,stroke-width:2px,color:#ffd6c4
+    style G fill:#182230,stroke:#3b82f6,stroke-width:2px,color:#dbeafe
+    style H fill:#182230,stroke:#3b82f6,stroke-width:2px,color:#dbeafe
+    style I fill:#241818,stroke:#ff8c2f,stroke-width:2px,color:#ffffff
+```
 
 <p align="center"><img src="docs/divider.svg" width="100%" alt=""></p>
 
@@ -151,7 +191,7 @@ Because this plugin **never unpacks or repacks Unraid's rootfs**—it only appen
 - **`v2027.01.02`** — WebGUI Backup &amp; Restore Manager (Flash, Docker appdata + templates, VM XML/NVRAM + sparse vDisks), retention pruning, and standalone `backup-manager.sh` CLI.
 - **`v2027.01.01`** — Initial alpha release: self-healing `rc.S`, multi-core parallel SHA-256, hybrid Local + Network Recovery (`releases.unraid.net`), surgical NIC/Wi-Fi firmware bundling, auto post-update regeneration, and full-screen `1920×1080` Syslinux 6.03 theme.
 
----
+<p align="center"><img src="docs/divider.svg" width="100%" alt=""></p>
 
 <p align="center">
   <sub>Unofficial community project (Alpha) • Always keep a current flash backup before modifying boot files • MIT License</sub>
