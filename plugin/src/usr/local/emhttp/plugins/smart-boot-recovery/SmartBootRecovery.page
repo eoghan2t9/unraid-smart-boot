@@ -1,0 +1,157 @@
+Menu="Utilities"
+Title="Smart Boot Recovery"
+Icon="shield"
+Markdown="false"
+---
+<?PHP
+$recoveryDir   = '/boot/recovery';
+$versionFile   = "$recoveryDir/version";
+$imgFile       = "$recoveryDir/unraid-recovery.img";
+$repairLogFile = "$recoveryDir/repair.log";
+$updateLogFile = "$recoveryDir/auto-update.log";
+$serialFlag    = '/boot/config/serialbzcheck';
+$netFirstFlag  = '/boot/config/netrecoverfirst';
+
+$osVersion = 'Unknown';
+if (is_file('/etc/unraid-version')) {
+  $v = parse_ini_file('/etc/unraid-version');
+  if (!empty($v['version'])) $osVersion = $v['version'];
+}
+
+$recVersion = is_file($versionFile) ? trim(file_get_contents($versionFile)) : 'Not initialized';
+$imgExists  = is_file($imgFile);
+$imgSize    = $imgExists ? round(filesize($imgFile) / (1024 * 1024 * 1024), 2) . ' GB' : 'Not built yet';
+$isSynced   = ($recVersion === $osVersion && $imgExists);
+
+$serialEnabled   = is_file($serialFlag);
+$netFirstEnabled = is_file($netFirstFlag);
+
+$repairLog = is_file($repairLogFile) ? htmlspecialchars(file_get_contents($repairLogFile)) : 'No boot repairs recorded yet.';
+$updateLog = is_file($updateLogFile) ? htmlspecialchars(file_get_contents($updateLogFile)) : 'No auto-update runs recorded yet.';
+?>
+
+<style>
+  .sbr-card {
+    border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 6px;
+    padding: 16px 20px;
+    margin-bottom: 18px;
+    background: rgba(0,0,0,0.12);
+  }
+  .sbr-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+  .sbr-stat {
+    padding: 10px 14px;
+    border-radius: 4px;
+    background: rgba(255,255,255,0.04);
+    border-left: 3px solid #f15a2c;
+  }
+  .sbr-stat-label { font-size: 11px; text-transform: uppercase; opacity: 0.7; }
+  .sbr-stat-val   { font-size: 15px; font-weight: 600; margin-top: 4px; }
+  .sbr-ok   { color: #4caf50; }
+  .sbr-warn { color: #ff9800; }
+  .sbr-log  {
+    font-family: monospace;
+    font-size: 12px;
+    max-height: 220px;
+    overflow-y: auto;
+    padding: 10px;
+    border-radius: 4px;
+    background: rgba(0,0,0,0.35);
+    white-space: pre-wrap;
+  }
+</style>
+
+<div class="sbr-card">
+  <div class="sbr-grid">
+    <div class="sbr-stat">
+      <div class="sbr-stat-label">Running Unraid OS</div>
+      <div class="sbr-stat-val"><?= htmlspecialchars($osVersion) ?></div>
+    </div>
+    <div class="sbr-stat">
+      <div class="sbr-stat-label">Recovery Image Version</div>
+      <div class="sbr-stat-val <?= $isSynced ? 'sbr-ok' : 'sbr-warn' ?>"><?= htmlspecialchars($recVersion) ?></div>
+    </div>
+    <div class="sbr-stat">
+      <div class="sbr-stat-label">Recovery Image Status</div>
+      <div class="sbr-stat-val <?= $imgExists ? 'sbr-ok' : 'sbr-warn' ?>"><?= htmlspecialchars($imgSize) ?></div>
+    </div>
+    <div class="sbr-stat">
+      <div class="sbr-stat-label">Boot Checksum Mode</div>
+      <div class="sbr-stat-val"><?= $serialEnabled ? 'Sequential (USB 2.0)' : 'Multi-Core Parallel' ?></div>
+    </div>
+  </div>
+
+  <div>
+    <input type="button" value="Rebuild Recovery Image Now" onclick="sbrAction('rebuild')">
+    <input type="button" value="Verify Integrity" onclick="sbrAction('verify')">
+  </div>
+  <pre id="sbr-output" class="sbr-log" style="display:none; margin-top:12px;"></pre>
+</div>
+
+<div class="sbr-card">
+  <form id="sbr-settings-form">
+    <dl>
+      <dt>Boot SHA-256 Verification Mode:</dt>
+      <dd>
+        <select name="serialbzcheck" id="sbr-serial">
+          <option value="0" <?= !$serialEnabled ? 'selected' : '' ?>>Multi-Core Parallel (Recommended — fastest on USB 3.0 / SSD / ZFS)</option>
+          <option value="1" <?= $serialEnabled ? 'selected' : '' ?>>Sequential Single-Core (Optional opt-out for slow USB 2.0 sticks)</option>
+        </select>
+      </dd>
+      <dt>Auto-Repair Recovery Priority:</dt>
+      <dd>
+        <select name="netrecoverfirst" id="sbr-netfirst">
+          <option value="0" <?= !$netFirstEnabled ? 'selected' : '' ?>>Local Recovery Image First → Network Fallback (Recommended)</option>
+          <option value="1" <?= $netFirstEnabled ? 'selected' : '' ?>>Network Recovery (releases.unraid.net) First → Local Image Fallback</option>
+        </select>
+      </dd>
+      <dt>&nbsp;</dt>
+      <dd>
+        <input type="button" value="Save Settings" onclick="sbrSaveSettings()">
+      </dd>
+    </dl>
+  </form>
+</div>
+
+<div class="sbr-card">
+  <h3>Boot Repair Log (<code>/boot/recovery/repair.log</code>)</h3>
+  <pre class="sbr-log"><?= $repairLog ?></pre>
+</div>
+
+<div class="sbr-card">
+  <h3>Auto-Update Log (<code>/boot/recovery/auto-update.log</code>)</h3>
+  <pre class="sbr-log"><?= $updateLog ?></pre>
+</div>
+
+<script>
+function sbrAction(cmd) {
+  var out = $('#sbr-output');
+  out.show().text('Running ' + cmd + '... please wait (rebuilding the recovery image may take 20-45 seconds)...');
+  $.post('/plugins/smart-boot-recovery/include/actions.php', {
+    action: cmd,
+    csrf_token: '<?= $var['csrf_token'] ?>'
+  }, function(data) {
+    out.text(data || 'Done.');
+    if (cmd === 'rebuild') setTimeout(function() { location.reload(); }, 1500);
+  }).fail(function(xhr) {
+    out.text('Error: ' + xhr.statusText);
+  });
+}
+
+function sbrSaveSettings() {
+  $.post('/plugins/smart-boot-recovery/include/actions.php', {
+    action: 'save_settings',
+    serialbzcheck: $('#sbr-serial').val(),
+    netrecoverfirst: $('#sbr-netfirst').val(),
+    csrf_token: '<?= $var['csrf_token'] ?>'
+  }, function(data) {
+    $('#sbr-output').show().text(data || 'Settings saved.');
+    setTimeout(function() { location.reload(); }, 800);
+  });
+}
+</script>
