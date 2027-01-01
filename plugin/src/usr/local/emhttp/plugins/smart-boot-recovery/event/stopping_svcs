@@ -1,0 +1,5 @@
+#!/bin/bash
+# Unraid built-in event hook (fires automatically on shutdown/reboot right before stopping services).
+# Detects if stock Unraid Update OS staged a new OS version on /boot and saves a pre-upgrade rollback snapshot.
+SCRIPT="/usr/local/emhttp/plugins/smart-boot-recovery/scripts/pre-upgrade-snapshot.sh"
+[ -f "$SCRIPT" ] && /bin/bash "$SCRIPT" check-and-snapshot >/dev/null 2>&1 || true

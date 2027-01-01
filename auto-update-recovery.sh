@@ -152,15 +152,16 @@ else
       replaced_calls = 0
       a_vers = 0; a_case = 0; a_fn = 0; a_calls = 0
     }
-    # Anchor 1a: add RECOVER="" and NET_RECOVER="" right after VERS=""
+    # Anchor 1a: add RECOVER="", NET_RECOVER="", ROLLBACK_VER="" right after VERS=""
     /^VERS=""/ {
       print
       print "RECOVER=\"\""
       print "NET_RECOVER=\"\""
+      print "ROLLBACK_VER=\"\""
       a_vers = 1
       next
     }
-    # Anchor 1b: add unraidrecover) and unraidnetrecover) right after unraidvers=*) block
+    # Anchor 1b: add unraidrecover), unraidnetrecover), unraidrollback=*) right after unraidvers=*) block
     /VERS="\$\{x#unraidvers=\}"/ {
       print
       getline; print
@@ -170,6 +171,9 @@ else
       print "  unraidnetrecover)"
       print "    NET_RECOVER=\"1\""
       print "    RECOVER=\"1\""
+      print "    ;;"
+      print "  unraidrollback=*)"
+      print "    ROLLBACK_VER=\"${x#unraidrollback=}\""
       print "    ;;"
       a_case = 1
       next
@@ -330,6 +334,19 @@ echo "$CURRENT_VER" > "$IMG_STAGE/version"
 
 # Add 48 MiB overhead for ext4 metadata (no journal)
 IMG_SIZE_MB=$(( (TOTAL_BYTES / 1048576) + 48 ))
+
+# Preserve previous OS recovery image as a rollback snapshot if OS version changed and no snapshot exists yet
+if [[ -n "$STORED_VER" && "$STORED_VER" != "$CURRENT_VER" && -f "$REC_IMG" ]]; then
+  SNAP_FALLBACK="$RECOVERY_DIR/snapshots/$STORED_VER"
+  if [[ ! -f "$SNAP_FALLBACK/unraid-rollback.img" ]]; then
+    log "Preserving previous Unraid $STORED_VER recovery image as rollback snapshot..."
+    mkdir -p "$SNAP_FALLBACK"
+    mv -f "$REC_IMG" "$SNAP_FALLBACK/unraid-rollback.img"
+    rm -f "$REC_IMG_SHA"
+    sha256sum "$SNAP_FALLBACK/unraid-rollback.img" | awk '{print $1}' > "$SNAP_FALLBACK/unraid-rollback.img.sha256"
+    printf 'VERSION="%s"\nCREATED="%s"\n' "$STORED_VER" "$(date -u '+%Y-%m-%d %H:%M:%S UTC')" > "$SNAP_FALLBACK/metadata"
+  fi
+fi
 
 # Check free space on /boot; if tight, remove old recovery image before writing new one
 AVAIL_MB="$(df -BM --output=avail "$BOOT_DIR" | tail -n 1 | tr -dc '0-9')"

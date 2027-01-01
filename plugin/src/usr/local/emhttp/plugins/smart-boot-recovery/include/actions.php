@@ -186,6 +186,43 @@ switch ($action) {
     echo "Reboot command sent. Your server will restart momentarily...\n";
     break;
 
+  case 'snapshot_create':
+    $snapBin = '/usr/local/emhttp/plugins/smart-boot-recovery/scripts/pre-upgrade-snapshot.sh';
+    $out = [];
+    $rc  = 0;
+    exec('/bin/bash ' . escapeshellarg($snapBin) . ' create-now 2>&1', $out, $rc);
+    echo implode("\n", $out) . "\n";
+    break;
+
+  case 'snapshot_rollback':
+    $snapBin = '/usr/local/emhttp/plugins/smart-boot-recovery/scripts/pre-upgrade-snapshot.sh';
+    $ver = preg_replace('/[^A-Za-z0-9._-]/', '', (string)($_POST['version'] ?? ''));
+    $restoreCfg = (($_POST['restore_config'] ?? '0') === '1') ? '1' : '0';
+    if ($ver === '') {
+      http_response_code(400);
+      echo "ERROR: Invalid snapshot version.\n";
+      break;
+    }
+    $out = [];
+    $rc  = 0;
+    exec('/bin/bash ' . escapeshellarg($snapBin) . ' rollback ' . escapeshellarg($ver) . ' ' . escapeshellarg($restoreCfg) . ' 2>&1', $out, $rc);
+    echo implode("\n", $out) . "\n";
+    break;
+
+  case 'snapshot_delete':
+    $snapBin = '/usr/local/emhttp/plugins/smart-boot-recovery/scripts/pre-upgrade-snapshot.sh';
+    $ver = preg_replace('/[^A-Za-z0-9._-]/', '', (string)($_POST['version'] ?? ''));
+    if ($ver === '') {
+      http_response_code(400);
+      echo "ERROR: Invalid snapshot version.\n";
+      break;
+    }
+    $out = [];
+    $rc  = 0;
+    exec('/bin/bash ' . escapeshellarg($snapBin) . ' delete ' . escapeshellarg($ver) . ' 2>&1', $out, $rc);
+    echo implode("\n", $out) . "\n";
+    break;
+
   default:
     http_response_code(400);
     echo "Unknown action.\n";

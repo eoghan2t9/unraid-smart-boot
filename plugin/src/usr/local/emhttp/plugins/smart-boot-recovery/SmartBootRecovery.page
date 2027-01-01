@@ -71,6 +71,25 @@ if (is_dir($cfg['BACKUP_DIR'])) {
     ];
   }
 }
+
+// Scan OS pre-upgrade rollback snapshots
+$snapshots = [];
+$snapBase = "$recoveryDir/snapshots";
+if (is_dir($snapBase)) {
+  foreach (glob("$snapBase/*", GLOB_ONLYDIR) ?: [] as $sdir) {
+    $sver = basename($sdir);
+    $meta = is_file("$sdir/metadata") ? (@parse_ini_file("$sdir/metadata") ?: []) : [];
+    $hasImg = is_file("$sdir/unraid-rollback.img");
+    $hasCfg = is_file("$sdir/config-snapshot.tar.zst");
+    $snapshots[] = [
+      'version' => $sver,
+      'created' => $meta['CREATED'] ?? date('Y-m-d H:i:s', filemtime($sdir)),
+      'hasImg'  => $hasImg,
+      'size'    => $hasImg ? round(filesize("$sdir/unraid-rollback.img") / (1024 * 1024 * 1024), 2) . ' GB' : 'Config only',
+      'hasCfg'  => $hasCfg,
+    ];
+  }
+}
 ?>
 
 <style>
@@ -154,6 +173,53 @@ if (is_dir($cfg['BACKUP_DIR'])) {
     <input type="button" value="Verify Boot Integrity" onclick="sbrAction('verify')">
   </div>
   <pre id="sbr-output" class="sbr-log" style="display:none; margin-top:12px;"></pre>
+</div>
+
+<!-- Section 1b: OS Upgrade Snapshots & Rollback -->
+<div class="sbr-card">
+  <h3>OS Upgrade Snapshots &amp; Rollback</h3>
+  <p style="opacity:0.85; margin-top:0;">
+    Automatically hooks into Unraid's stock <strong>Update OS</strong> flow (before reboot) to save your current OS + <code>/boot/config</code> as a rollback snapshot and adds an <strong>Unraid OS - Rollback</strong> entry to the boot menu.
+  </p>
+  <div class="sbr-btn-row" style="margin-bottom:10px;">
+    <input type="button" value="Create Manual Snapshot of Current OS (<?= htmlspecialchars($osVersion) ?>)" onclick="sbrCreateSnapshot()">
+  </div>
+  <pre id="sbr-snap-output" class="sbr-log" style="display:none; margin-bottom:12px;"></pre>
+
+  <?PHP if (count($snapshots) === 0): ?>
+    <p style="opacity:0.75;">No OS rollback snapshots saved yet. One will be captured automatically the next time you update Unraid OS, or click the button above to create one now.</p>
+  <?PHP else: ?>
+    <table class="sbr-table">
+      <thead>
+        <tr>
+          <th>OS Version</th>
+          <th>Created</th>
+          <th>OS Image</th>
+          <th>Pre-Upgrade Config</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        <?PHP foreach ($snapshots as $s): ?>
+          <tr>
+            <td><span class="sbr-badge">Unraid <?= htmlspecialchars($s['version']) ?></span></td>
+            <td><?= htmlspecialchars($s['created']) ?></td>
+            <td class="<?= $s['hasImg'] ? 'sbr-ok' : 'sbr-warn' ?>"><?= htmlspecialchars($s['size']) ?></td>
+            <td class="<?= $s['hasCfg'] ? 'sbr-ok' : 'sbr-warn' ?>"><?= $s['hasCfg'] ? 'Included' : 'Not included' ?></td>
+            <td>
+              <?PHP if ($s['hasImg']): ?>
+                <input type="button" value="Rollback OS &amp; Reboot" onclick="sbrRollback(<?= htmlspecialchars(json_encode($s['version'])) ?>, false)">
+                <?PHP if ($s['hasCfg']): ?>
+                  <input type="button" value="Rollback OS + Config &amp; Reboot" onclick="sbrRollback(<?= htmlspecialchars(json_encode($s['version'])) ?>, true)">
+                <?PHP endif; ?>
+              <?PHP endif; ?>
+              <input type="button" value="Delete" onclick="sbrDeleteSnapshot(<?= htmlspecialchars(json_encode($s['version'])) ?>)">
+            </td>
+          </tr>
+        <?PHP endforeach; ?>
+      </tbody>
+    </table>
+  <?PHP endif; ?>
 </div>
 
 <!-- Section 2: Backup & Restore Manager -->
@@ -485,6 +551,57 @@ function sbrApplyConfigRestore(doReboot) {
     }
   }).fail(function(xhr) {
     out.text('Restore error: ' + (xhr.responseText || xhr.statusText));
+  });
+}
+
+function sbrCreateSnapshot() {
+  var out = $('#sbr-snap-output');
+  out.show().text('Creating OS rollback snapshot... please wait...');
+  $.post('/plugins/smart-boot-recovery/include/actions.php', {
+    action: 'snapshot_create',
+    csrf_token: '<?= $var['csrf_token'] ?>'
+  }, function(data) {
+    out.text(data || 'Snapshot created.');
+    setTimeout(function() { location.reload(); }, 1500);
+  }).fail(function(xhr) {
+    out.text('Error: ' + (xhr.responseText || xhr.statusText));
+  });
+}
+
+function sbrRollback(ver, restoreCfg) {
+  var msg = 'Roll back to Unraid ' + ver + (restoreCfg ? ' (including pre-upgrade /boot/config, preserving license *.key)' : ' (OS files only, keeping current /boot/config)') + ' and REBOOT immediately?';
+  if (!confirm(msg)) return;
+  var out = $('#sbr-snap-output');
+  out.show().text('Staging rollback to Unraid ' + ver + '...');
+  $.post('/plugins/smart-boot-recovery/include/actions.php', {
+    action: 'snapshot_rollback',
+    version: ver,
+    restore_config: restoreCfg ? '1' : '0',
+    csrf_token: '<?= $var['csrf_token'] ?>'
+  }, function(data) {
+    out.text(data);
+    if (data.indexOf('SUCCESS:') !== -1) {
+      $.post('/plugins/smart-boot-recovery/include/actions.php', {
+        action: 'reboot_server',
+        csrf_token: '<?= $var['csrf_token'] ?>'
+      }, function(r) {
+        out.append('\n' + r);
+      });
+    }
+  }).fail(function(xhr) {
+    out.text('Rollback error: ' + (xhr.responseText || xhr.statusText));
+  });
+}
+
+function sbrDeleteSnapshot(ver) {
+  if (!confirm('Delete rollback snapshot for Unraid ' + ver + '?')) return;
+  $.post('/plugins/smart-boot-recovery/include/actions.php', {
+    action: 'snapshot_delete',
+    version: ver,
+    csrf_token: '<?= $var['csrf_token'] ?>'
+  }, function(data) {
+    $('#sbr-snap-output').show().text(data);
+    setTimeout(function() { location.reload(); }, 800);
   });
 }
 </script>

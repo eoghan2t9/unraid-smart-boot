@@ -12,7 +12,7 @@ set -euo pipefail
 
 PLUGIN_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(dirname "$PLUGIN_DIR")"
-VERSION="2027.01.03"
+VERSION="2027.01.04"
 NAME="smart-boot-recovery"
 PKG_NAME="${NAME}-${VERSION}-x86_64-1.txz"
 RAW_BASE="${1:-https://raw.githubusercontent.com/eoghan2t9/unraid-smart-boot/main/plugin}"
@@ -25,12 +25,14 @@ mkdir -p "$OUT_DIR"
 WEBGUI_DST="$STAGE_DIR/usr/local/emhttp/plugins/${NAME}"
 KIT_DST="$WEBGUI_DST/kit"
 
-mkdir -p "$WEBGUI_DST/include" "$WEBGUI_DST/scripts" "$KIT_DST/theme/bios" "$KIT_DST/theme/efi64"
+mkdir -p "$WEBGUI_DST/include" "$WEBGUI_DST/scripts" "$WEBGUI_DST/event" "$KIT_DST/theme/bios" "$KIT_DST/theme/efi64"
 
-# Copy WebGUI files and backup CLI
+# Copy WebGUI files, backup/rollback CLIs, and Unraid event hooks
 cp "$PLUGIN_DIR/src/usr/local/emhttp/plugins/${NAME}/SmartBootRecovery.page" "$WEBGUI_DST/"
 cp "$PLUGIN_DIR/src/usr/local/emhttp/plugins/${NAME}/include/actions.php" "$WEBGUI_DST/include/"
 cp "$PLUGIN_DIR/src/usr/local/emhttp/plugins/${NAME}/scripts/backup-manager.sh" "$WEBGUI_DST/scripts/"
+cp "$PLUGIN_DIR/src/usr/local/emhttp/plugins/${NAME}/scripts/pre-upgrade-snapshot.sh" "$WEBGUI_DST/scripts/"
+cp "$PLUGIN_DIR/src/usr/local/emhttp/plugins/${NAME}/event/stopping_svcs" "$WEBGUI_DST/event/"
 cp "$ROOT_DIR/FORUM-POST-README.md" "$WEBGUI_DST/README.md"
 
 # Copy recovery kit scripts & theme assets
@@ -43,7 +45,9 @@ cp "$ROOT_DIR/theme/unraid-splash.png" "$KIT_DST/theme/"
 cp "$ROOT_DIR/theme/generate-splash.py" "$KIT_DST/theme/"
 awk '/^label /{exit} {print}' "$ROOT_DIR/syslinux.cfg" > "$KIT_DST/theme/theme-header.cfg"
 
-chmod 0755 "$KIT_DST/auto-update-recovery.sh" "$KIT_DST/verify-integrity.sh" "$WEBGUI_DST/scripts/backup-manager.sh"
+chmod 0755 "$KIT_DST/auto-update-recovery.sh" "$KIT_DST/verify-integrity.sh" \
+           "$WEBGUI_DST/scripts/backup-manager.sh" "$WEBGUI_DST/scripts/pre-upgrade-snapshot.sh" \
+           "$WEBGUI_DST/event/stopping_svcs"
 chmod 0644 "$WEBGUI_DST/SmartBootRecovery.page" "$WEBGUI_DST/include/actions.php" "$WEBGUI_DST/README.md"
 
 # Build Slackware .txz package (root:root ownership)
@@ -77,6 +81,11 @@ cat > "$OUT_DIR/${NAME}.plg" <<EOF
         icon="shield">
 
 <CHANGES>
+###2027.01.04
+- Added automatic stock Unraid Update OS hook (event/stopping_svcs) that detects staged OS updates before reboot and saves a pre-upgrade OS + /boot/config rollback snapshot
+- Added boot-menu OS Rollback support (unraidrollback=&lt;ver&gt;) in rc.S and automatic "Unraid OS - Rollback to &lt;ver&gt;" syslinux.cfg menu entry
+- Added WebGUI OS Upgrade Snapshots &amp; Rollback card (1-click Rollback OS or Rollback OS + Config &amp; Reboot, plus manual snapshot creation)
+
 ###2027.01.03
 - Added Disaster Recovery Config Upload &amp; Restore for fresh Unraid rebuilds (.zip, .tar.zst, .tar.gz)
 - Automatically parses and previews detected disk assignments (super.dat, pools, shares), network/identity, Docker templates, VM config, plugins, and license keys before restoring

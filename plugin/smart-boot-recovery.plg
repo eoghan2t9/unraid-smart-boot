@@ -2,11 +2,11 @@
 <!DOCTYPE PLUGIN [
 <!ENTITY name      "smart-boot-recovery">
 <!ENTITY author    "Community">
-<!ENTITY version   "2027.01.03">
+<!ENTITY version   "2027.01.04">
 <!ENTITY launch    "Settings/SmartBootRecovery">
 <!ENTITY pluginURL "https://raw.githubusercontent.com/eoghan2t9/unraid-smart-boot/main/plugin/smart-boot-recovery.plg">
-<!ENTITY pkgURL    "https://raw.githubusercontent.com/eoghan2t9/unraid-smart-boot/main/plugin/smart-boot-recovery-2027.01.03-x86_64-1.txz">
-<!ENTITY md5       "433f73fe9d5a955f2bf7898d136504e2">
+<!ENTITY pkgURL    "https://raw.githubusercontent.com/eoghan2t9/unraid-smart-boot/main/plugin/smart-boot-recovery-2027.01.04-x86_64-1.txz">
+<!ENTITY md5       "2d08b084f72a4b520af1ed77ed79c900">
 ]>
 
 <PLUGIN name="&name;"
@@ -18,6 +18,11 @@
         icon="shield">
 
 <CHANGES>
+###2027.01.04
+- Added automatic stock Unraid Update OS hook (event/stopping_svcs) that detects staged OS updates before reboot and saves a pre-upgrade OS + /boot/config rollback snapshot
+- Added boot-menu OS Rollback support (unraidrollback=&lt;ver&gt;) in rc.S and automatic "Unraid OS - Rollback to &lt;ver&gt;" syslinux.cfg menu entry
+- Added WebGUI OS Upgrade Snapshots &amp; Rollback card (1-click Rollback OS or Rollback OS + Config &amp; Reboot, plus manual snapshot creation)
+
 ###2027.01.03
 - Added Disaster Recovery Config Upload &amp; Restore for fresh Unraid rebuilds (.zip, .tar.zst, .tar.gz)
 - Automatically parses and previews detected disk assignments (super.dat, pools, shares), network/identity, Docker templates, VM config, plugins, and license keys before restoring
@@ -38,7 +43,7 @@
 - WebGUI page under Settings -&gt; Utilities -&gt; Smart Boot Recovery
 </CHANGES>
 
-<FILE Name="/boot/config/plugins/&name;/smart-boot-recovery-2027.01.03-x86_64-1.txz" Run="upgradepkg --install-new">
+<FILE Name="/boot/config/plugins/&name;/smart-boot-recovery-2027.01.04-x86_64-1.txz" Run="upgradepkg --install-new">
 <URL>&pkgURL;</URL>
 <MD5>&md5;</MD5>
 </FILE>

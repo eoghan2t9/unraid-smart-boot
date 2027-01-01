@@ -409,11 +409,52 @@ net_recover_from_unraid() {
   return 0
 }
 
+# rollback all 5 OS boot files from a saved pre-upgrade snapshot (/boot/recovery/snapshots/<ver>/unraid-rollback.img)
+rollback_from_snapshot() {
+  local BZDIR="$1"
+  local SNAP_VER="$2"
+  shift 2
+  local FILES=("$@")
+  local SNAP_IMG="$RECOVERY_DIR/snapshots/$SNAP_VER/unraid-rollback.img"
+
+  log "OS Rollback requested for version $SNAP_VER ($SNAP_IMG) ..."
+  if [[ ! -f "$SNAP_IMG" ]]; then
+    abort "Rollback snapshot not found: $SNAP_IMG"
+  fi
+
+  /bin/mkdir -p "$RECOVERY_MNT"
+  local IMG_FS=$(/sbin/blkid -c /dev/null -s TYPE -o value "$SNAP_IMG" 2>/dev/null)
+  if [[ "$IMG_FS" == "ext4" ]]; then
+    /sbin/modprobe ext4 2>/dev/null || true
+    /sbin/mount -r -t ext4 -o loop,ro,noload "$SNAP_IMG" "$RECOVERY_MNT" || abort "Failed to mount rollback snapshot $SNAP_IMG"
+  else
+    /sbin/mount -r -t squashfs "$SNAP_IMG" "$RECOVERY_MNT" || abort "Failed to mount rollback snapshot $SNAP_IMG"
+  fi
+
+  local F
+  for F in "${FILES[@]}"; do
+    if ! repair_one_file "$BZDIR" "$F" "$RECOVERY_MNT"; then
+      /bin/umount "$RECOVERY_MNT" 2>/dev/null || true
+      abort "Rollback failed while restoring $F from $SNAP_VER"
+    fi
+  done
+
+  /bin/umount "$RECOVERY_MNT" 2>/dev/null || true
+  /bin/rm -f "$RECOVERY_ATTEMPTS"
+  echo "$(/bin/date -u '+%Y-%m-%d %H:%M:%S UTC' 2>/dev/null || echo 'boot') rollback: restored Unraid $SNAP_VER (${FILES[*]})" >> "$RECOVERY_LOG"
+  recovery_reboot "Rollback to Unraid $SNAP_VER succeeded."
+}
+
 # verify all boot files, auto-repairing via local recovery image with network fallback
 bzcheck_and_recover() {
   local BZDIR="$1"
   shift
   local FILES=("$@")
+
+  # Explicit boot-menu OS Rollback to a pre-upgrade snapshot
+  if [[ -n "${ROLLBACK_VER:-}" ]]; then
+    rollback_from_snapshot "$BZDIR" "$ROLLBACK_VER" "${FILES[@]}"
+  fi
 
   if [[ -f /boot/config/skipbzcheck && -z "$RECOVER" && -z "$NET_RECOVER" ]]; then
     log "Skipping boot file checksum verification (skipbzcheck present)"
