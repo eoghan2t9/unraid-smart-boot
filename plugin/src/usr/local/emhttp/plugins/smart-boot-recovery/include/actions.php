@@ -107,6 +107,85 @@ switch ($action) {
     }
     break;
 
+  case 'upload_inspect_config':
+    header('Content-Type: application/json');
+    if (empty($_FILES['config_archive']) || $_FILES['config_archive']['error'] !== UPLOAD_ERR_OK) {
+      http_response_code(400);
+      echo json_encode(['ok' => false, 'error' => 'Upload failed or no file selected.']);
+      break;
+    }
+    $origName = basename($_FILES['config_archive']['name']);
+    $lower    = strtolower($origName);
+    if (!preg_match('/\.(zip|tar\.zst|tar\.gz|tgz)$/', $lower)) {
+      http_response_code(400);
+      echo json_encode(['ok' => false, 'error' => 'Unsupported file type. Upload a .zip, .tar.zst, or .tar.gz archive.']);
+      break;
+    }
+    $upDir = '/tmp/sbr-upload';
+    @mkdir($upDir, 0700, true);
+    // Clean previous staged uploads
+    foreach (glob("$upDir/*") ?: [] as $old) @unlink($old);
+    $ext = preg_match('/\.tar\.zst$/', $lower) ? '.tar.zst' : (preg_match('/\.tar\.gz$/', $lower) ? '.tar.gz' : (preg_match('/\.tgz$/', $lower) ? '.tgz' : '.zip'));
+    $staged = "$upDir/staged-config$ext";
+    if (!move_uploaded_file($_FILES['config_archive']['tmp_name'], $staged)) {
+      http_response_code(500);
+      echo json_encode(['ok' => false, 'error' => 'Failed to stage uploaded archive.']);
+      break;
+    }
+    $out = [];
+    $rc  = 0;
+    exec('/bin/bash ' . escapeshellarg($mgrBin) . ' inspect-config ' . escapeshellarg($staged) . ' 2>&1', $out, $rc);
+    if ($rc !== 0) {
+      @unlink($staged);
+      http_response_code(400);
+      echo json_encode(['ok' => false, 'error' => implode(' ', $out)]);
+      break;
+    }
+    $info = json_decode(implode('', $out), true);
+    if (!is_array($info)) {
+      @unlink($staged);
+      http_response_code(500);
+      echo json_encode(['ok' => false, 'error' => 'Failed to parse archive inspection output.']);
+      break;
+    }
+    $info['staged'] = basename($staged);
+    $info['filename'] = $origName;
+    echo json_encode($info);
+    break;
+
+  case 'apply_config_restore':
+    $stagedName = basename($_POST['staged'] ?? '');
+    $stagedPath = "/tmp/sbr-upload/$stagedName";
+    if ($stagedName === '' || !is_file($stagedPath)) {
+      http_response_code(400);
+      echo "ERROR: No staged config archive found. Please upload and inspect the archive again.\n";
+      break;
+    }
+    $allowed = ['disks', 'network', 'docker', 'vm', 'plugins', 'keys'];
+    $reqCats = array_filter(explode(',', (string)($_POST['categories'] ?? '')), function($c) use ($allowed) {
+      return in_array($c, $allowed, true);
+    });
+    if (count($reqCats) === 0) {
+      http_response_code(400);
+      echo "ERROR: Please select at least one category to restore.\n";
+      break;
+    }
+    $catArg = implode(',', $reqCats);
+    $out = [];
+    $rc  = 0;
+    exec('/bin/bash ' . escapeshellarg($mgrBin) . ' restore-config ' . escapeshellarg($stagedPath) . ' ' . escapeshellarg($catArg) . ' 2>&1', $out, $rc);
+    @unlink($stagedPath);
+    echo implode("\n", $out) . "\n";
+    if ($rc === 0) {
+      echo "\nSUCCESS: Config restored! Reboot your server now to bring your disks, network, Dockers, VMs, and plugins back online.\n";
+    }
+    break;
+
+  case 'reboot_server':
+    exec('/sbin/reboot >/dev/null 2>&1 &');
+    echo "Reboot command sent. Your server will restart momentarily...\n";
+    break;
+
   default:
     http_response_code(400);
     echo "Unknown action.\n";

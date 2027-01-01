@@ -336,8 +336,214 @@ delete_archive() {
   echo "Deleted $(basename "$ARCHIVE")."
 }
 
+# Extract an uploaded .zip or .tar.zst into STAGE and locate its config/ root directory
+# Handles: (1) config/... at root, (2) <wrapper>/config/..., (3) flat super.dat/network.cfg/ident.cfg at root
+extract_config_root() {
+  local ARCHIVE="$1"
+  local STAGE="$2"
+  local LOWER="${ARCHIVE,,}"
+
+  if [[ "$LOWER" == *.zip ]]; then
+    unzip -oq "$ARCHIVE" -d "$STAGE"
+  elif [[ "$LOWER" == *.tar.zst ]]; then
+    zstd -dc "$ARCHIVE" | tar -C "$STAGE" -xf -
+  elif [[ "$LOWER" == *.tar.gz || "$LOWER" == *.tgz ]]; then
+    tar -C "$STAGE" -xzf "$ARCHIVE"
+  else
+    echo "ERROR: Unsupported archive format (use .zip, .tar.zst, or .tar.gz)" >&2
+    return 1
+  fi
+
+  # 1. Standard /boot backup with config/ at top level
+  if [[ -d "$STAGE/config" ]]; then
+    echo "$STAGE/config"
+    return 0
+  fi
+  # 2. Single wrapper directory containing config/ (e.g. tower-flash-backup-2027/config)
+  local FOUND_CFG
+  FOUND_CFG="$(find "$STAGE" -maxdepth 2 -type d -name "config" | head -n 1)"
+  if [[ -n "$FOUND_CFG" && -d "$FOUND_CFG" ]]; then
+    echo "$FOUND_CFG"
+    return 0
+  fi
+  # 3. Flat zip of config/ contents directly
+  if [[ -f "$STAGE/super.dat" || -f "$STAGE/network.cfg" || -f "$STAGE/ident.cfg" || -f "$STAGE/disk.cfg" || -d "$STAGE/plugins" ]]; then
+    echo "$STAGE"
+    return 0
+  fi
+  # 4. Single wrapper directory containing flat config files
+  local FIRST_DIR
+  FIRST_DIR="$(find "$STAGE" -mindepth 1 -maxdepth 1 -type d | head -n 1)"
+  if [[ -n "$FIRST_DIR" ]] && [[ -f "$FIRST_DIR/super.dat" || -f "$FIRST_DIR/network.cfg" || -f "$FIRST_DIR/ident.cfg" || -f "$FIRST_DIR/disk.cfg" ]]; then
+    echo "$FIRST_DIR"
+    return 0
+  fi
+
+  echo "ERROR: Could not locate Unraid config files (super.dat, network.cfg, ident.cfg, etc.) inside archive." >&2
+  return 1
+}
+
+# Parse an uploaded config archive and output JSON summary for WebGUI preview
+inspect_config_archive() {
+  local ARCHIVE="$1"
+  [[ -f "$ARCHIVE" ]] || { echo "ERROR: Archive not found: $ARCHIVE" >&2; return 1; }
+
+  local STAGE
+  STAGE="$(mktemp -d)"
+  trap 'rm -rf "$STAGE"' RETURN
+
+  local CFG_ROOT
+  CFG_ROOT="$(extract_config_root "$ARCHIVE" "$STAGE")"
+
+  local HAS_SUPER=0 HAS_DISK=0 POOLS_CNT=0 SHARES_CNT=0
+  local HAS_NET=0 SERVER_NAME="" HAS_DOCKER=0 DOCKER_TMPLS=0
+  local HAS_VM=0 PLUGINS_CNT=0 KEYS_CNT=0
+
+  [[ -f "$CFG_ROOT/super.dat" ]] && HAS_SUPER=1
+  [[ -f "$CFG_ROOT/disk.cfg" ]] && HAS_DISK=1
+  [[ -d "$CFG_ROOT/pools" ]] && POOLS_CNT="$(find "$CFG_ROOT/pools" -maxdepth 1 -name '*.cfg' 2>/dev/null | wc -l | tr -d ' ')"
+  [[ -d "$CFG_ROOT/shares" ]] && SHARES_CNT="$(find "$CFG_ROOT/shares" -maxdepth 1 -name '*.cfg' 2>/dev/null | wc -l | tr -d ' ')"
+  [[ -f "$CFG_ROOT/network.cfg" ]] && HAS_NET=1
+  if [[ -f "$CFG_ROOT/ident.cfg" ]]; then
+    SERVER_NAME="$(grep -m1 '^NAME=' "$CFG_ROOT/ident.cfg" 2>/dev/null | cut -d= -f2- | tr -d '"\r\n' || true)"
+  fi
+  [[ -f "$CFG_ROOT/docker.cfg" ]] && HAS_DOCKER=1
+  if [[ -d "$CFG_ROOT/plugins/dockerMan/templates-user" ]]; then
+    DOCKER_TMPLS="$(find "$CFG_ROOT/plugins/dockerMan/templates-user" -maxdepth 1 -name '*.xml' 2>/dev/null | wc -l | tr -d ' ')"
+  fi
+  [[ -f "$CFG_ROOT/domain.cfg" ]] && HAS_VM=1
+  if [[ -d "$CFG_ROOT/plugins" ]]; then
+    PLUGINS_CNT="$(find "$CFG_ROOT/plugins" -maxdepth 1 -name '*.plg' 2>/dev/null | wc -l | tr -d ' ')"
+  fi
+  KEYS_CNT="$(find "$CFG_ROOT" -maxdepth 1 -name '*.key' 2>/dev/null | wc -l | tr -d ' ')"
+
+  printf '{"ok":true,"server_name":"%s","has_super":%d,"has_disk_cfg":%d,"pools":%d,"shares":%d,"has_network":%d,"has_docker_cfg":%d,"docker_templates":%d,"has_vm_cfg":%d,"plugins":%d,"license_keys":%d}\n' \
+    "${SERVER_NAME//\"/}" "$HAS_SUPER" "$HAS_DISK" "$POOLS_CNT" "$SHARES_CNT" "$HAS_NET" "$HAS_DOCKER" "$DOCKER_TMPLS" "$HAS_VM" "$PLUGINS_CNT" "$KEYS_CNT"
+}
+
+# Selectively restore parsed config categories onto /boot/config/
+# Args: <archive_path> <comma_separated_categories>
+# Categories: disks,network,docker,vm,plugins,keys
+restore_config_archive() {
+  local ARCHIVE="$1"
+  local CATS="${2:-disks,network,docker,vm,plugins}"
+  [[ -f "$ARCHIVE" ]] || { echo "ERROR: Archive not found: $ARCHIVE" >&2; return 1; }
+
+  local STAGE
+  STAGE="$(mktemp -d)"
+  trap 'rm -rf "$STAGE"' RETURN
+
+  local CFG_ROOT
+  CFG_ROOT="$(extract_config_root "$ARCHIVE" "$STAGE")"
+  local DST_CFG="$BOOT_DIR/config"
+  mkdir -p "$DST_CFG"
+
+  # Take an automatic pre-restore safety snapshot of current /boot/config
+  local SNAP_DIR="$BOOT_DIR/recovery"
+  mkdir -p "$SNAP_DIR"
+  local SNAP_FILE="$SNAP_DIR/pre-restore-config-$(date '+%Y%m%d-%H%M%S').tar.zst"
+  log "Creating pre-restore snapshot of current $DST_CFG -> $(basename "$SNAP_FILE")..."
+  tar -C "$BOOT_DIR" -cf - config 2>/dev/null | zstd -q -o "$SNAP_FILE" || true
+
+  local RESTORED=()
+
+  # 1. Disk & Array Assignments
+  if [[ ",$CATS," == *",disks,"* ]]; then
+    for F in super.dat disk.cfg parity-checks.log forcesync; do
+      [[ -f "$CFG_ROOT/$F" ]] && cp -a "$CFG_ROOT/$F" "$DST_CFG/$F"
+    done
+    for F in "$CFG_ROOT"/smart-*.cfg; do
+      [[ -f "$F" ]] && cp -a "$F" "$DST_CFG/"
+    done
+    for D in pools shares; do
+      if [[ -d "$CFG_ROOT/$D" ]]; then
+        mkdir -p "$DST_CFG/$D"
+        cp -a "$CFG_ROOT/$D/." "$DST_CFG/$D/"
+      fi
+    done
+    RESTORED+=("disks")
+    log "Restored disk assignments, pools, and share configs."
+  fi
+
+  # 2. Network, Identity, Users, SSL/SSH/WireGuard, and go script
+  if [[ ",$CATS," == *",network,"* ]]; then
+    for F in network.cfg network-rules.cfg ident.cfg smb-extra.conf smb-fruit.conf passwd shadow smbpasswd drift machine-id; do
+      [[ -f "$CFG_ROOT/$F" ]] && cp -a "$CFG_ROOT/$F" "$DST_CFG/$F"
+    done
+    for D in ssl ssh wireguard; do
+      if [[ -d "$CFG_ROOT/$D" ]]; then
+        mkdir -p "$DST_CFG/$D"
+        cp -a "$CFG_ROOT/$D/." "$DST_CFG/$D/"
+      fi
+    done
+    if [[ -f "$CFG_ROOT/go" ]]; then
+      cp -a "$CFG_ROOT/go" "$DST_CFG/go"
+      # Ensure Smart Boot Recovery auto-update hook stays present in /boot/config/go
+      if ! grep -q "auto-update-recovery.sh" "$DST_CFG/go"; then
+        cat >> "$DST_CFG/go" <<'GOEOF'
+
+# Smart Boot Recovery: auto-initialize & rebuild recovery image after Unraid OS updates
+[ -f /boot/recovery/auto-update-recovery.sh ] && /bin/bash /boot/recovery/auto-update-recovery.sh &
+GOEOF
+      fi
+    fi
+    RESTORED+=("network")
+    log "Restored network, server identity, credentials, and go script."
+  fi
+
+  # 3. Docker Config & User Templates
+  if [[ ",$CATS," == *",docker,"* ]]; then
+    [[ -f "$CFG_ROOT/docker.cfg" ]] && cp -a "$CFG_ROOT/docker.cfg" "$DST_CFG/docker.cfg"
+    if [[ -d "$CFG_ROOT/plugins/dockerMan" ]]; then
+      mkdir -p "$DST_CFG/plugins/dockerMan"
+      cp -a "$CFG_ROOT/plugins/dockerMan/." "$DST_CFG/plugins/dockerMan/"
+    fi
+    RESTORED+=("docker")
+    log "Restored Docker config and user container templates."
+  fi
+
+  # 4. VM Manager Config
+  if [[ ",$CATS," == *",vm,"* ]]; then
+    [[ -f "$CFG_ROOT/domain.cfg" ]] && cp -a "$CFG_ROOT/domain.cfg" "$DST_CFG/domain.cfg"
+    if [[ -d "$CFG_ROOT/plugins/dynamix.vm.manager" ]]; then
+      mkdir -p "$DST_CFG/plugins/dynamix.vm.manager"
+      cp -a "$CFG_ROOT/plugins/dynamix.vm.manager/." "$DST_CFG/plugins/dynamix.vm.manager/"
+    fi
+    RESTORED+=("vm")
+    log "Restored VM manager config (domain.cfg & VM templates)."
+  fi
+
+  # 5. Community Plugins (.plg + plugin configs, without clobbering smart-boot-recovery)
+  if [[ ",$CATS," == *",plugins,"* && -d "$CFG_ROOT/plugins" ]]; then
+    mkdir -p "$DST_CFG/plugins"
+    for ITEM in "$CFG_ROOT/plugins/"*; do
+      [[ -e "$ITEM" ]] || continue
+      local BNAME
+      BNAME="$(basename "$ITEM")"
+      [[ "$BNAME" == "smart-boot-recovery" || "$BNAME" == "smart-boot-recovery.plg" ]] && continue
+      cp -a "$ITEM" "$DST_CFG/plugins/"
+    done
+    RESTORED+=("plugins")
+    log "Restored community plugins and plugin configs."
+  fi
+
+  # 6. License Keys (opt-in only!)
+  if [[ ",$CATS," == *",keys,"* ]]; then
+    for K in "$CFG_ROOT/"*.key; do
+      [[ -f "$K" ]] && cp -a "$K" "$DST_CFG/"
+    done
+    RESTORED+=("keys")
+    log "Restored license *.key file(s) from archive."
+  fi
+
+  sync
+  log "Config restore complete! Categories restored: ${RESTORED[*]}. Reboot required to bring array, network, Dockers, VMs, and plugins online."
+  notify_unraid "normal" "Config Restore Complete" "Restored (${RESTORED[*]}) to $DST_CFG. Reboot to bring server online."
+}
+
 CMD="${1:-}"
 ARG="${2:-}"
+ARG3="${3:-}"
 
 case "$CMD" in
   backup)
@@ -364,8 +570,17 @@ case "$CMD" in
     restore_archive "$ARG"
     ;;
   delete)  delete_archive "$ARG" ;;
+  inspect-config) inspect_config_archive "$ARG" ;;
+  restore-config)
+    exec 8>"$LOCK_FILE"
+    if ! flock -n 8; then
+      echo "Another backup/restore job is already running." >&2
+      exit 1
+    fi
+    restore_config_archive "$ARG" "$ARG3"
+    ;;
   *)
-    echo "Usage: $0 <backup|verify|restore|delete> <arg>" >&2
+    echo "Usage: $0 <backup|verify|restore|delete|inspect-config|restore-config> <arg>" >&2
     exit 1
     ;;
 esac

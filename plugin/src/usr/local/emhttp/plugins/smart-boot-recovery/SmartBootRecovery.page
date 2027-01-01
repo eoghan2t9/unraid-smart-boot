@@ -202,6 +202,35 @@ if (is_dir($cfg['BACKUP_DIR'])) {
   <?PHP endif; ?>
 </div>
 
+<!-- Section 2b: Disaster Recovery - Upload & Restore Config Archive (Fresh Rebuild) -->
+<div class="sbr-card">
+  <h3>Disaster Recovery — Upload &amp; Restore Config Archive (Fresh Rebuild)</h3>
+  <p style="opacity:0.85; margin-top:0;">
+    Rebuilding on a fresh Unraid USB drive? Upload an Unraid Flash Backup <code>.zip</code>, a zipped <code>config/</code> folder, or a <code>flash-backup-*.tar.zst</code> archive.
+    It will be parsed and previewed before anything is written (an automatic pre-restore snapshot of your current <code>/boot/config</code> is always saved first).
+  </p>
+  <div class="sbr-btn-row">
+    <input type="file" id="sbr-config-file" accept=".zip,.zst,.gz,.tgz">
+    <input type="button" value="Upload &amp; Inspect Config" onclick="sbrUploadInspect()">
+  </div>
+  <div id="sbr-config-preview" style="display:none; margin-top:14px; padding:12px 16px; border:1px solid rgba(241,90,44,0.45); border-radius:6px; background:rgba(241,90,44,0.06);">
+    <div id="sbr-config-summary" style="margin-bottom:10px; font-weight:600;"></div>
+    <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap:8px; margin-bottom:12px;">
+      <label><input type="checkbox" class="sbr-cat" value="disks" checked> <strong>Disk &amp; Array Assignments</strong> <span id="sbr-cat-disks" style="opacity:0.75;"></span></label>
+      <label><input type="checkbox" class="sbr-cat" value="network" checked> <strong>Network, Identity &amp; Users</strong> <span id="sbr-cat-network" style="opacity:0.75;"></span></label>
+      <label><input type="checkbox" class="sbr-cat" value="docker" checked> <strong>Docker Config &amp; Templates</strong> <span id="sbr-cat-docker" style="opacity:0.75;"></span></label>
+      <label><input type="checkbox" class="sbr-cat" value="vm" checked> <strong>VM Manager Config</strong> <span id="sbr-cat-vm" style="opacity:0.75;"></span></label>
+      <label><input type="checkbox" class="sbr-cat" value="plugins" checked> <strong>Community Plugins</strong> <span id="sbr-cat-plugins" style="opacity:0.75;"></span></label>
+      <label><input type="checkbox" class="sbr-cat" value="keys"> <strong>License Key (*.key)</strong> <span id="sbr-cat-keys" style="opacity:0.75;">(leave unchecked on a new USB GUID unless replacing key)</span></label>
+    </div>
+    <div class="sbr-btn-row">
+      <input type="button" value="Restore Selected Config" onclick="sbrApplyConfigRestore(false)">
+      <input type="button" value="Restore Selected Config &amp; Reboot" onclick="sbrApplyConfigRestore(true)">
+    </div>
+  </div>
+  <pre id="sbr-config-output" class="sbr-log" style="display:none; margin-top:12px;"></pre>
+</div>
+
 <!-- Section 3: Settings -->
 <div class="sbr-card">
   <h3>Recovery &amp; Backup Settings</h3>
@@ -370,6 +399,92 @@ function sbrSaveSettings() {
   }, function(data) {
     $('#sbr-output').show().text(data || 'Settings saved.');
     setTimeout(function() { location.reload(); }, 800);
+  });
+}
+
+var sbrStagedArchive = '';
+
+function sbrUploadInspect() {
+  var fileInput = document.getElementById('sbr-config-file');
+  var out = $('#sbr-config-output');
+  if (!fileInput || !fileInput.files || !fileInput.files.length) {
+    out.show().text('Please choose a .zip, .tar.zst, or .tar.gz config archive first.');
+    return;
+  }
+  var fd = new FormData();
+  fd.append('action', 'upload_inspect_config');
+  fd.append('csrf_token', '<?= $var['csrf_token'] ?>');
+  fd.append('config_archive', fileInput.files[0]);
+
+  out.show().text('Uploading and parsing archive...');
+  $('#sbr-config-preview').hide();
+
+  $.ajax({
+    url: '/plugins/smart-boot-recovery/include/actions.php',
+    type: 'POST',
+    data: fd,
+    processData: false,
+    contentType: false,
+    dataType: 'json',
+    success: function(res) {
+      if (!res || !res.ok) {
+        out.text('Error: ' + (res && res.error ? res.error : 'Invalid archive.'));
+        return;
+      }
+      sbrStagedArchive = res.staged;
+      out.hide();
+      $('#sbr-config-summary').text(
+        'Parsed "' + res.filename + '"' + (res.server_name ? ' (Server: ' + res.server_name + ')' : '') + ' — Select categories to restore:'
+      );
+      $('#sbr-cat-disks').text('(' + (res.has_super ? 'super.dat found, ' : '') + res.pools + ' pool(s), ' + res.shares + ' share(s))');
+      $('#sbr-cat-network').text(res.has_network ? '(network.cfg found)' : '(no network.cfg)');
+      $('#sbr-cat-docker').text('(' + res.docker_templates + ' template(s)' + (res.has_docker_cfg ? ', docker.cfg' : '') + ')');
+      $('#sbr-cat-vm').text(res.has_vm_cfg ? '(domain.cfg found)' : '(no domain.cfg)');
+      $('#sbr-cat-plugins').text('(' + res.plugins + ' plugin(s))');
+      $('#sbr-cat-keys').text('(' + res.license_keys + ' key file(s) — leave unchecked on new USB)');
+      $('#sbr-config-preview').show();
+    },
+    error: function(xhr) {
+      var msg = xhr.responseText || xhr.statusText;
+      try { var j = JSON.parse(msg); if (j.error) msg = j.error; } catch(e) {}
+      out.text('Upload/Parse failed: ' + msg);
+    }
+  });
+}
+
+function sbrApplyConfigRestore(doReboot) {
+  if (!sbrStagedArchive) return;
+  var cats = [];
+  $('.sbr-cat:checked').each(function() { cats.push($(this).val()); });
+  if (!cats.length) {
+    alert('Select at least one category to restore.');
+    return;
+  }
+  var msg = 'Restore selected categories (' + cats.join(', ') + ') onto /boot/config/?';
+  if (doReboot) msg += '\n\nYour server will REBOOT immediately after restoring so all disks, network, Dockers, VMs, and plugins come back online.';
+  if (!confirm(msg)) return;
+
+  var out = $('#sbr-config-output');
+  out.show().text('Restoring selected configuration categories...');
+  $.post('/plugins/smart-boot-recovery/include/actions.php', {
+    action: 'apply_config_restore',
+    staged: sbrStagedArchive,
+    categories: cats.join(','),
+    csrf_token: '<?= $var['csrf_token'] ?>'
+  }, function(data) {
+    out.text(data);
+    $('#sbr-config-preview').hide();
+    sbrStagedArchive = '';
+    if (doReboot && data.indexOf('SUCCESS:') !== -1) {
+      $.post('/plugins/smart-boot-recovery/include/actions.php', {
+        action: 'reboot_server',
+        csrf_token: '<?= $var['csrf_token'] ?>'
+      }, function(r) {
+        out.append('\n' + r);
+      });
+    }
+  }).fail(function(xhr) {
+    out.text('Restore error: ' + (xhr.responseText || xhr.statusText));
   });
 }
 </script>

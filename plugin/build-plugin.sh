@@ -12,7 +12,7 @@ set -euo pipefail
 
 PLUGIN_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(dirname "$PLUGIN_DIR")"
-VERSION="2027.01.02"
+VERSION="2027.01.03"
 NAME="smart-boot-recovery"
 PKG_NAME="${NAME}-${VERSION}-x86_64-1.txz"
 RAW_BASE="${1:-https://raw.githubusercontent.com/eoghan2t9/unraid-smart-boot/main/plugin}"
@@ -77,6 +77,11 @@ cat > "$OUT_DIR/${NAME}.plg" <<EOF
         icon="shield">
 
 <CHANGES>
+###2027.01.03
+- Added Disaster Recovery Config Upload &amp; Restore for fresh Unraid rebuilds (.zip, .tar.zst, .tar.gz)
+- Automatically parses and previews detected disk assignments (super.dat, pools, shares), network/identity, Docker templates, VM config, plugins, and license keys before restoring
+- Selective category checkboxes, automatic pre-restore safety snapshot, USB license .key protection, /boot/config/go hook preservation, and 1-click Restore &amp; Reboot
+
 ###2027.01.02
 - Added WebGUI Backup &amp; Restore Manager (Flash boot device, Docker appdata + templates, VM XML/NVRAM + optional sparse vDisks)
 - Added SHA-256 verification, 1-click Verify/Restore/Delete archive table, retention pruning, and live backup log polling

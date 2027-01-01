@@ -2,11 +2,11 @@
 <!DOCTYPE PLUGIN [
 <!ENTITY name      "smart-boot-recovery">
 <!ENTITY author    "Community">
-<!ENTITY version   "2027.01.02">
+<!ENTITY version   "2027.01.03">
 <!ENTITY launch    "Settings/SmartBootRecovery">
 <!ENTITY pluginURL "https://raw.githubusercontent.com/eoghan2t9/unraid-smart-boot/main/plugin/smart-boot-recovery.plg">
-<!ENTITY pkgURL    "https://raw.githubusercontent.com/eoghan2t9/unraid-smart-boot/main/plugin/smart-boot-recovery-2027.01.02-x86_64-1.txz">
-<!ENTITY md5       "69e8de49d88f9b6ae3f5c9658324cc5b">
+<!ENTITY pkgURL    "https://raw.githubusercontent.com/eoghan2t9/unraid-smart-boot/main/plugin/smart-boot-recovery-2027.01.03-x86_64-1.txz">
+<!ENTITY md5       "433f73fe9d5a955f2bf7898d136504e2">
 ]>
 
 <PLUGIN name="&name;"
@@ -18,6 +18,11 @@
         icon="shield">
 
 <CHANGES>
+###2027.01.03
+- Added Disaster Recovery Config Upload &amp; Restore for fresh Unraid rebuilds (.zip, .tar.zst, .tar.gz)
+- Automatically parses and previews detected disk assignments (super.dat, pools, shares), network/identity, Docker templates, VM config, plugins, and license keys before restoring
+- Selective category checkboxes, automatic pre-restore safety snapshot, USB license .key protection, /boot/config/go hook preservation, and 1-click Restore &amp; Reboot
+
 ###2027.01.02
 - Added WebGUI Backup &amp; Restore Manager (Flash boot device, Docker appdata + templates, VM XML/NVRAM + optional sparse vDisks)
 - Added SHA-256 verification, 1-click Verify/Restore/Delete archive table, retention pruning, and live backup log polling
@@ -33,7 +38,7 @@
 - WebGUI page under Settings -&gt; Utilities -&gt; Smart Boot Recovery
 </CHANGES>
 
-<FILE Name="/boot/config/plugins/&name;/smart-boot-recovery-2027.01.02-x86_64-1.txz" Run="upgradepkg --install-new">
+<FILE Name="/boot/config/plugins/&name;/smart-boot-recovery-2027.01.03-x86_64-1.txz" Run="upgradepkg --install-new">
 <URL>&pkgURL;</URL>
 <MD5>&md5;</MD5>
 </FILE>
