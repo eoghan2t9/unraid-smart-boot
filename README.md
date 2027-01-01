@@ -54,7 +54,7 @@ https://raw.githubusercontent.com/eoghan2t9/unraid-smart-boot/main/plugin/smart-
 After installation, open **Settings → Utilities → Smart Boot Recovery** to manage your recovery image, OS rollback snapshots, Flash/Docker/VM backups, disaster-recovery config restores, boot options, and logs.
 
 <p align="center">
-  <img src="docs/webui-preview.svg" alt="Smart Boot Recovery WebGUI Control Panel Preview" width="100%">
+  <img src="docs/webui-preview.png" alt="Smart Boot Recovery Live WebGUI Preview" width="100%">
 </p>
 
 <p align="center"><img src="docs/divider.svg" width="100%" alt=""></p>
