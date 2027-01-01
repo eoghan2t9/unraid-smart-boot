@@ -2,11 +2,11 @@
 <!DOCTYPE PLUGIN [
 <!ENTITY name      "smart-boot-recovery">
 <!ENTITY author    "Community">
-<!ENTITY version   "2027.01.01">
+<!ENTITY version   "2027.01.02">
 <!ENTITY launch    "Settings/SmartBootRecovery">
 <!ENTITY pluginURL "https://raw.githubusercontent.com/eoghan2t9/unraid-smart-boot/main/plugin/smart-boot-recovery.plg">
-<!ENTITY pkgURL    "https://raw.githubusercontent.com/eoghan2t9/unraid-smart-boot/main/plugin/smart-boot-recovery-2027.01.01-x86_64-1.txz">
-<!ENTITY md5       "9a42b7ee4a5eb60ea6bf94db7dfb1fe7">
+<!ENTITY pkgURL    "https://raw.githubusercontent.com/eoghan2t9/unraid-smart-boot/main/plugin/smart-boot-recovery-2027.01.02-x86_64-1.txz">
+<!ENTITY md5       "69e8de49d88f9b6ae3f5c9658324cc5b">
 ]>
 
 <PLUGIN name="&name;"
@@ -18,7 +18,12 @@
         icon="shield">
 
 <CHANGES>
-###&version;
+###2027.01.02
+- Added WebGUI Backup &amp; Restore Manager (Flash boot device, Docker appdata + templates, VM XML/NVRAM + optional sparse vDisks)
+- Added SHA-256 verification, 1-click Verify/Restore/Delete archive table, retention pruning, and live backup log polling
+- Added standalone backup-manager.sh CLI (can also be scheduled via cron / User Scripts)
+
+###2027.01.01
 - Initial release of Smart Boot Recovery Unraid plugin
 - Self-healing early-boot SHA-256 verification (multi-core parallel)
 - Hybrid Local Recovery Image + Network Recovery (releases.unraid.net stable &amp; beta/RC)
@@ -28,7 +33,7 @@
 - WebGUI page under Settings -&gt; Utilities -&gt; Smart Boot Recovery
 </CHANGES>
 
-<FILE Name="/boot/config/plugins/&name;/smart-boot-recovery-2027.01.01-x86_64-1.txz" Run="upgradepkg --install-new">
+<FILE Name="/boot/config/plugins/&name;/smart-boot-recovery-2027.01.02-x86_64-1.txz" Run="upgradepkg --install-new">
 <URL>&pkgURL;</URL>
 <MD5>&md5;</MD5>
 </FILE>

@@ -9,12 +9,28 @@ $versionFile   = "$recoveryDir/version";
 $imgFile       = "$recoveryDir/unraid-recovery.img";
 $repairLogFile = "$recoveryDir/repair.log";
 $updateLogFile = "$recoveryDir/auto-update.log";
+$backupLogFile = "$recoveryDir/backup.log";
 $serialFlag    = '/boot/config/serialbzcheck';
 $netFirstFlag  = '/boot/config/netrecoverfirst';
+$cfgFile       = '/boot/config/plugins/smart-boot-recovery/settings.cfg';
+
+$cfg = [
+  'BACKUP_DIR'      => '/mnt/user/backups/smart-boot-recovery',
+  'APPDATA_DIR'     => '/mnt/user/appdata',
+  'DOMAINS_DIR'     => '/mnt/user/domains',
+  'STOP_DOCKERS'    => '1',
+  'INCLUDE_VDISKS'  => '0',
+  'EXCLUDE_REC_IMG' => '1',
+  'KEEP_COUNT'      => '5',
+];
+if (is_file($cfgFile)) {
+  $parsed = @parse_ini_file($cfgFile);
+  if (is_array($parsed)) $cfg = array_merge($cfg, $parsed);
+}
 
 $osVersion = 'Unknown';
 if (is_file('/etc/unraid-version')) {
-  $v = parse_ini_file('/etc/unraid-version');
+  $v = @parse_ini_file('/etc/unraid-version');
   if (!empty($v['version'])) $osVersion = $v['version'];
 }
 
@@ -28,6 +44,33 @@ $netFirstEnabled = is_file($netFirstFlag);
 
 $repairLog = is_file($repairLogFile) ? htmlspecialchars(file_get_contents($repairLogFile)) : 'No boot repairs recorded yet.';
 $updateLog = is_file($updateLogFile) ? htmlspecialchars(file_get_contents($updateLogFile)) : 'No auto-update runs recorded yet.';
+$backupLog = is_file($backupLogFile) ? htmlspecialchars(file_get_contents($backupLogFile)) : 'No backup/restore jobs recorded yet.';
+
+// Scan existing backup archives
+$backups = [];
+if (is_dir($cfg['BACKUP_DIR'])) {
+  $files = glob(rtrim($cfg['BACKUP_DIR'], '/') . '/*.tar.zst') ?: [];
+  usort($files, function($a, $b) { return filemtime($b) - filemtime($a); });
+  foreach ($files as $f) {
+    $base = basename($f);
+    $type = 'Unknown';
+    if (strpos($base, 'flash-backup-') === 0)       $type = 'Flash';
+    elseif (strpos($base, 'docker-backup-') === 0)  $type = 'Docker';
+    elseif (strpos($base, 'vm-backup-') === 0)      $type = 'VM';
+    $bytes = filesize($f);
+    if ($bytes >= 1073741824)     $sizeStr = round($bytes / 1073741824, 2) . ' GB';
+    elseif ($bytes >= 1048576)    $sizeStr = round($bytes / 1048576, 1) . ' MB';
+    else                          $sizeStr = round($bytes / 1024, 1) . ' KB';
+    $backups[] = [
+      'path'   => $f,
+      'name'   => $base,
+      'type'   => $type,
+      'size'   => $sizeStr,
+      'date'   => date('Y-m-d H:i:s', filemtime($f)),
+      'hasSha' => is_file($f . '.sha256'),
+    ];
+  }
+}
 ?>
 
 <style>
@@ -40,7 +83,7 @@ $updateLog = is_file($updateLogFile) ? htmlspecialchars(file_get_contents($updat
   }
   .sbr-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
     gap: 12px;
     margin-bottom: 14px;
   }
@@ -52,9 +95,19 @@ $updateLog = is_file($updateLogFile) ? htmlspecialchars(file_get_contents($updat
   }
   .sbr-stat-label { font-size: 11px; text-transform: uppercase; opacity: 0.7; }
   .sbr-stat-val   { font-size: 15px; font-weight: 600; margin-top: 4px; }
-  .sbr-ok   { color: #4caf50; }
-  .sbr-warn { color: #ff9800; }
-  .sbr-log  {
+  .sbr-ok    { color: #4caf50; }
+  .sbr-warn  { color: #ff9800; }
+  .sbr-badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 10px;
+    font-size: 11px;
+    font-weight: 600;
+    background: rgba(241,90,44,0.2);
+    border: 1px solid #f15a2c;
+    color: #ff9b7a;
+  }
+  .sbr-log {
     font-family: monospace;
     font-size: 12px;
     max-height: 220px;
@@ -64,9 +117,19 @@ $updateLog = is_file($updateLogFile) ? htmlspecialchars(file_get_contents($updat
     background: rgba(0,0,0,0.35);
     white-space: pre-wrap;
   }
+  .sbr-table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+  .sbr-table th, .sbr-table td {
+    text-align: left;
+    padding: 8px 10px;
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+    font-size: 13px;
+  }
+  .sbr-btn-row input[type=button] { margin-right: 6px; margin-bottom: 6px; }
 </style>
 
+<!-- Section 1: Boot Recovery Status -->
 <div class="sbr-card">
+  <h3>Boot Recovery Status</h3>
   <div class="sbr-grid">
     <div class="sbr-stat">
       <div class="sbr-stat-label">Running Unraid OS</div>
@@ -77,7 +140,7 @@ $updateLog = is_file($updateLogFile) ? htmlspecialchars(file_get_contents($updat
       <div class="sbr-stat-val <?= $isSynced ? 'sbr-ok' : 'sbr-warn' ?>"><?= htmlspecialchars($recVersion) ?></div>
     </div>
     <div class="sbr-stat">
-      <div class="sbr-stat-label">Recovery Image Status</div>
+      <div class="sbr-stat-label">Recovery Image Size</div>
       <div class="sbr-stat-val <?= $imgExists ? 'sbr-ok' : 'sbr-warn' ?>"><?= htmlspecialchars($imgSize) ?></div>
     </div>
     <div class="sbr-stat">
@@ -86,36 +149,126 @@ $updateLog = is_file($updateLogFile) ? htmlspecialchars(file_get_contents($updat
     </div>
   </div>
 
-  <div>
+  <div class="sbr-btn-row">
     <input type="button" value="Rebuild Recovery Image Now" onclick="sbrAction('rebuild')">
-    <input type="button" value="Verify Integrity" onclick="sbrAction('verify')">
+    <input type="button" value="Verify Boot Integrity" onclick="sbrAction('verify')">
   </div>
   <pre id="sbr-output" class="sbr-log" style="display:none; margin-top:12px;"></pre>
 </div>
 
+<!-- Section 2: Backup & Restore Manager -->
 <div class="sbr-card">
+  <h3>Backup &amp; Restore (Flash, Docker, VMs)</h3>
+  <div class="sbr-btn-row" style="margin-bottom:12px;">
+    <input type="button" value="Backup Flash Drive" onclick="sbrBackup('flash')">
+    <input type="button" value="Backup Docker (Appdata + Templates)" onclick="sbrBackup('docker')">
+    <input type="button" value="Backup VMs (XML + NVRAM)" onclick="sbrBackup('vm')">
+    <input type="button" value="Backup All" onclick="sbrBackup('all')">
+    <input type="button" value="Refresh List" onclick="location.reload()">
+  </div>
+  <pre id="sbr-backup-output" class="sbr-log" style="display:none; margin-bottom:12px;"></pre>
+
+  <?PHP if (count($backups) === 0): ?>
+    <p style="opacity:0.75;">No backup archives found in <code><?= htmlspecialchars($cfg['BACKUP_DIR']) ?></code> yet.</p>
+  <?PHP else: ?>
+    <table class="sbr-table">
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Archive</th>
+          <th>Size</th>
+          <th>Created</th>
+          <th>Checksum</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        <?PHP foreach ($backups as $b): ?>
+          <tr>
+            <td><span class="sbr-badge"><?= htmlspecialchars($b['type']) ?></span></td>
+            <td><code><?= htmlspecialchars($b['name']) ?></code></td>
+            <td><?= htmlspecialchars($b['size']) ?></td>
+            <td><?= htmlspecialchars($b['date']) ?></td>
+            <td class="<?= $b['hasSha'] ? 'sbr-ok' : 'sbr-warn' ?>"><?= $b['hasSha'] ? 'SHA-256 present' : 'Missing' ?></td>
+            <td>
+              <input type="button" value="Verify" onclick="sbrArchiveOp('verify_backup', <?= htmlspecialchars(json_encode($b['path'])) ?>)">
+              <input type="button" value="Restore" onclick="sbrConfirmRestore(<?= htmlspecialchars(json_encode($b['path'])) ?>, <?= htmlspecialchars(json_encode($b['type'])) ?>)">
+              <input type="button" value="Delete" onclick="sbrConfirmDelete(<?= htmlspecialchars(json_encode($b['path'])) ?>)">
+            </td>
+          </tr>
+        <?PHP endforeach; ?>
+      </tbody>
+    </table>
+  <?PHP endif; ?>
+</div>
+
+<!-- Section 3: Settings -->
+<div class="sbr-card">
+  <h3>Recovery &amp; Backup Settings</h3>
   <form id="sbr-settings-form">
     <dl>
       <dt>Boot SHA-256 Verification Mode:</dt>
       <dd>
-        <select name="serialbzcheck" id="sbr-serial">
+        <select id="sbr-serial">
           <option value="0" <?= !$serialEnabled ? 'selected' : '' ?>>Multi-Core Parallel (Recommended — fastest on USB 3.0 / SSD / ZFS)</option>
           <option value="1" <?= $serialEnabled ? 'selected' : '' ?>>Sequential Single-Core (Optional opt-out for slow USB 2.0 sticks)</option>
         </select>
       </dd>
+
       <dt>Auto-Repair Recovery Priority:</dt>
       <dd>
-        <select name="netrecoverfirst" id="sbr-netfirst">
+        <select id="sbr-netfirst">
           <option value="0" <?= !$netFirstEnabled ? 'selected' : '' ?>>Local Recovery Image First → Network Fallback (Recommended)</option>
           <option value="1" <?= $netFirstEnabled ? 'selected' : '' ?>>Network Recovery (releases.unraid.net) First → Local Image Fallback</option>
         </select>
       </dd>
-      <dt>&nbsp;</dt>
+
+      <dt>Backup Destination Folder:</dt>
+      <dd><input type="text" id="sbr-backup-dir" value="<?= htmlspecialchars($cfg['BACKUP_DIR']) ?>" style="width:360px;"></dd>
+
+      <dt>Docker Appdata Folder:</dt>
+      <dd><input type="text" id="sbr-appdata-dir" value="<?= htmlspecialchars($cfg['APPDATA_DIR']) ?>" style="width:360px;"></dd>
+
+      <dt>VM Domains (vDisks) Folder:</dt>
+      <dd><input type="text" id="sbr-domains-dir" value="<?= htmlspecialchars($cfg['DOMAINS_DIR']) ?>" style="width:360px;"></dd>
+
+      <dt>Stop Docker Containers During Backup:</dt>
       <dd>
-        <input type="button" value="Save Settings" onclick="sbrSaveSettings()">
+        <select id="sbr-stop-dockers">
+          <option value="1" <?= $cfg['STOP_DOCKERS'] === '1' ? 'selected' : '' ?>>Yes (Recommended — stops running containers, then restarts them)</option>
+          <option value="0" <?= $cfg['STOP_DOCKERS'] === '0' ? 'selected' : '' ?>>No (Live backup — faster, may risk inconsistent DB files)</option>
+        </select>
       </dd>
+
+      <dt>Include VM vDisks in VM Backup:</dt>
+      <dd>
+        <select id="sbr-include-vdisks">
+          <option value="0" <?= $cfg['INCLUDE_VDISKS'] === '0' ? 'selected' : '' ?>>No (Fast XML + UEFI NVRAM + domain.cfg only)</option>
+          <option value="1" <?= $cfg['INCLUDE_VDISKS'] === '1' ? 'selected' : '' ?>>Yes (Full sparse-aware vDisks backup — can be very large)</option>
+        </select>
+      </dd>
+
+      <dt>Exclude unraid-recovery.img from Flash Backup:</dt>
+      <dd>
+        <select id="sbr-exclude-rec-img">
+          <option value="1" <?= $cfg['EXCLUDE_REC_IMG'] === '1' ? 'selected' : '' ?>>Yes (Recommended — keeps flash backups compact)</option>
+          <option value="0" <?= $cfg['EXCLUDE_REC_IMG'] === '0' ? 'selected' : '' ?>>No (Include 1.2 GB recovery image inside flash backup)</option>
+        </select>
+      </dd>
+
+      <dt>Retention (Backups to Keep per Type):</dt>
+      <dd><input type="number" id="sbr-keep-count" min="1" max="50" value="<?= htmlspecialchars($cfg['KEEP_COUNT']) ?>" style="width:80px;"></dd>
+
+      <dt>&nbsp;</dt>
+      <dd><input type="button" value="Save Settings" onclick="sbrSaveSettings()"></dd>
     </dl>
   </form>
+</div>
+
+<!-- Section 4: Logs -->
+<div class="sbr-card">
+  <h3>Backup &amp; Restore Log (<code>/boot/recovery/backup.log</code>)</h3>
+  <pre id="sbr-backup-log" class="sbr-log"><?= $backupLog ?></pre>
 </div>
 
 <div class="sbr-card">
@@ -129,9 +282,11 @@ $updateLog = is_file($updateLogFile) ? htmlspecialchars(file_get_contents($updat
 </div>
 
 <script>
+var sbrPollTimer = null;
+
 function sbrAction(cmd) {
   var out = $('#sbr-output');
-  out.show().text('Running ' + cmd + '... please wait (rebuilding the recovery image may take 20-45 seconds)...');
+  out.show().text('Running ' + cmd + '... please wait...');
   $.post('/plugins/smart-boot-recovery/include/actions.php', {
     action: cmd,
     csrf_token: '<?= $var['csrf_token'] ?>'
@@ -143,11 +298,74 @@ function sbrAction(cmd) {
   });
 }
 
+function sbrStartLogPoll() {
+  if (sbrPollTimer) clearInterval(sbrPollTimer);
+  sbrPollTimer = setInterval(function() {
+    $.post('/plugins/smart-boot-recovery/include/actions.php', {
+      action: 'tail_backup_log',
+      csrf_token: '<?= $var['csrf_token'] ?>'
+    }, function(data) {
+      $('#sbr-backup-log').text(data);
+    });
+  }, 3000);
+}
+
+function sbrBackup(target) {
+  var out = $('#sbr-backup-output');
+  out.show().text('Starting ' + target + ' backup in background... Watch the Backup & Restore Log below for live progress.');
+  $.post('/plugins/smart-boot-recovery/include/actions.php', {
+    action: 'start_backup',
+    target: target,
+    csrf_token: '<?= $var['csrf_token'] ?>'
+  }, function(data) {
+    out.text(data);
+    sbrStartLogPoll();
+  }).fail(function(xhr) {
+    out.text('Error: ' + xhr.statusText);
+  });
+}
+
+function sbrArchiveOp(action, path) {
+  var out = $('#sbr-backup-output');
+  out.show().text('Running ' + action + ' on ' + path + '...');
+  $.post('/plugins/smart-boot-recovery/include/actions.php', {
+    action: action,
+    archive: path,
+    csrf_token: '<?= $var['csrf_token'] ?>'
+  }, function(data) {
+    out.text(data);
+    if (action === 'delete_backup') setTimeout(function() { location.reload(); }, 800);
+    if (action === 'restore_backup') sbrStartLogPoll();
+  }).fail(function(xhr) {
+    out.text('Error: ' + xhr.statusText);
+  });
+}
+
+function sbrConfirmRestore(path, type) {
+  var msg = 'Restore ' + type + ' backup:\n' + path + '\n\nThis will overwrite current ' + type + ' files';
+  if (type === 'Flash') msg += ' (your license *.key file is preserved; reboot recommended afterwards)';
+  msg += '. Continue?';
+  if (confirm(msg)) sbrArchiveOp('restore_backup', path);
+}
+
+function sbrConfirmDelete(path) {
+  if (confirm('Permanently delete backup archive:\n' + path + '?')) {
+    sbrArchiveOp('delete_backup', path);
+  }
+}
+
 function sbrSaveSettings() {
   $.post('/plugins/smart-boot-recovery/include/actions.php', {
     action: 'save_settings',
     serialbzcheck: $('#sbr-serial').val(),
     netrecoverfirst: $('#sbr-netfirst').val(),
+    backup_dir: $('#sbr-backup-dir').val(),
+    appdata_dir: $('#sbr-appdata-dir').val(),
+    domains_dir: $('#sbr-domains-dir').val(),
+    stop_dockers: $('#sbr-stop-dockers').val(),
+    include_vdisks: $('#sbr-include-vdisks').val(),
+    exclude_rec_img: $('#sbr-exclude-rec-img').val(),
+    keep_count: $('#sbr-keep-count').val(),
     csrf_token: '<?= $var['csrf_token'] ?>'
   }, function(data) {
     $('#sbr-output').show().text(data || 'Settings saved.');

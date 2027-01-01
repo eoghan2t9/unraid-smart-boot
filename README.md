@@ -1,14 +1,14 @@
 # Unraid Smart Boot Recovery
 
 ![Status](https://img.shields.io/badge/Status-Alpha%20Release-orange?style=flat-square)
-![Plugin Version](https://img.shields.io/badge/Plugin%20Version-2027.01.01-blue?style=flat-square)
+![Plugin Version](https://img.shields.io/badge/Plugin%20Version-2027.01.02-blue?style=flat-square)
 ![Unraid](https://img.shields.io/badge/Unraid-7.x-f15a2c?style=flat-square)
 ![License](https://img.shields.io/badge/License-MIT-green?style=flat-square)
 
 > [!WARNING]
-> **Alpha Release (`v2027.01.01`):** This project is currently in **alpha** and is still undergoing full real-hardware testing. Do **not** deploy on a mission-critical server without first taking a full flash drive backup (**Main → Boot Device → Flash Backup**). Expect changes as testing progresses.
+> **Alpha Release (`v2027.01.02`):** This project is currently in **alpha** and is still undergoing full real-hardware testing. Do **not** deploy on a mission-critical server without first taking a full flash drive backup (**Main → Boot Device → Flash Backup**). Expect changes as testing progresses.
 
-Self-healing boot checksum recovery, hybrid local + network repair (`releases.unraid.net`), multi-core parallel SHA-256 verification, and a full-screen graphical Syslinux 6.03 boot manager for **Unraid OS 7.x**.
+Self-healing boot checksum recovery, hybrid local + network repair (`releases.unraid.net`), multi-core parallel SHA-256 verification, WebGUI Backup & Restore (Flash, Docker, VMs), and a full-screen graphical Syslinux 6.03 boot manager for **Unraid OS 7.x**.
 
 ![Smart Boot Manager Preview](docs/boot-menu-preview.png)
 
@@ -24,7 +24,7 @@ In the Unraid WebGUI, go to **Plugins → Install Plugin**, paste this URL, and 
 https://raw.githubusercontent.com/eoghan2t9/unraid-smart-boot/main/plugin/smart-boot-recovery.plg
 ```
 
-Once installed, open **Settings → Utilities → Smart Boot Recovery** to view live recovery status, run cryptographic integrity verification, toggle boot options (`serialbzcheck` / `netrecoverfirst`), trigger a manual rebuild, and inspect logs.
+Once installed, open **Settings → Utilities → Smart Boot Recovery** to view live recovery status, run **Backup & Restore** for your **USB Flash Drive, Docker (appdata + templates), and VMs (XML/NVRAM + optional vDisks)**, run cryptographic integrity verification, toggle boot options (`serialbzcheck` / `netrecoverfirst`), trigger a manual rebuild, and inspect logs.
 
 ---
 

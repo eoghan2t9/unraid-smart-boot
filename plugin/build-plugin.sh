@@ -12,7 +12,7 @@ set -euo pipefail
 
 PLUGIN_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(dirname "$PLUGIN_DIR")"
-VERSION="2027.01.01"
+VERSION="2027.01.02"
 NAME="smart-boot-recovery"
 PKG_NAME="${NAME}-${VERSION}-x86_64-1.txz"
 RAW_BASE="${1:-https://raw.githubusercontent.com/eoghan2t9/unraid-smart-boot/main/plugin}"
@@ -25,11 +25,12 @@ mkdir -p "$OUT_DIR"
 WEBGUI_DST="$STAGE_DIR/usr/local/emhttp/plugins/${NAME}"
 KIT_DST="$WEBGUI_DST/kit"
 
-mkdir -p "$WEBGUI_DST/include" "$KIT_DST/theme/bios" "$KIT_DST/theme/efi64"
+mkdir -p "$WEBGUI_DST/include" "$WEBGUI_DST/scripts" "$KIT_DST/theme/bios" "$KIT_DST/theme/efi64"
 
-# Copy WebGUI files
+# Copy WebGUI files and backup CLI
 cp "$PLUGIN_DIR/src/usr/local/emhttp/plugins/${NAME}/SmartBootRecovery.page" "$WEBGUI_DST/"
 cp "$PLUGIN_DIR/src/usr/local/emhttp/plugins/${NAME}/include/actions.php" "$WEBGUI_DST/include/"
+cp "$PLUGIN_DIR/src/usr/local/emhttp/plugins/${NAME}/scripts/backup-manager.sh" "$WEBGUI_DST/scripts/"
 cp "$ROOT_DIR/FORUM-POST-README.md" "$WEBGUI_DST/README.md"
 
 # Copy recovery kit scripts & theme assets
@@ -42,7 +43,7 @@ cp "$ROOT_DIR/theme/unraid-splash.png" "$KIT_DST/theme/"
 cp "$ROOT_DIR/theme/generate-splash.py" "$KIT_DST/theme/"
 awk '/^label /{exit} {print}' "$ROOT_DIR/syslinux.cfg" > "$KIT_DST/theme/theme-header.cfg"
 
-chmod 0755 "$KIT_DST/auto-update-recovery.sh" "$KIT_DST/verify-integrity.sh"
+chmod 0755 "$KIT_DST/auto-update-recovery.sh" "$KIT_DST/verify-integrity.sh" "$WEBGUI_DST/scripts/backup-manager.sh"
 chmod 0644 "$WEBGUI_DST/SmartBootRecovery.page" "$WEBGUI_DST/include/actions.php" "$WEBGUI_DST/README.md"
 
 # Build Slackware .txz package (root:root ownership)
@@ -76,7 +77,12 @@ cat > "$OUT_DIR/${NAME}.plg" <<EOF
         icon="shield">
 
 <CHANGES>
-###&version;
+###2027.01.02
+- Added WebGUI Backup &amp; Restore Manager (Flash boot device, Docker appdata + templates, VM XML/NVRAM + optional sparse vDisks)
+- Added SHA-256 verification, 1-click Verify/Restore/Delete archive table, retention pruning, and live backup log polling
+- Added standalone backup-manager.sh CLI (can also be scheduled via cron / User Scripts)
+
+###2027.01.01
 - Initial release of Smart Boot Recovery Unraid plugin
 - Self-healing early-boot SHA-256 verification (multi-core parallel)
 - Hybrid Local Recovery Image + Network Recovery (releases.unraid.net stable &amp; beta/RC)
